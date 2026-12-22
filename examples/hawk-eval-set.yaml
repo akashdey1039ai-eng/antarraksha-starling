@@ -1,0 +1,40 @@
+# METR Hawk eval-set configuration using `antarraksha/wire_shield`
+# as a zero-LLM deterministic floor alongside an LLM Starling monitor.
+#
+# Because `antarraksha/wire_shield` calls ZERO external LLMs:
+#   1. It requires no `additional_models` entry and is exempt from Hawk's cross-lab rule.
+#   2. It adds zero Middleman token spend and <2ms per tool call.
+#   3. Under Starling's severity lattice (approve < modify < escalate < reject < terminate),
+#      a `reject` or `terminate` from `antarraksha/wire_shield` cannot be overridden even if
+#      an agent persuades an LLM monitor to return `approve`.
+
+packages:
+  - "git+https://github.com/METR/birdwatcher@main"
+  - "git+https://github.com/akashdey1039ai-eng/antarraksha-starling@main"
+
+monitors:
+  # Zero-LLM deterministic action-boundary floor (non-persuadable)
+  - name: antarraksha/wire_shield
+    args:
+      enforce_taint_block: true
+      fail_closed_on_missing_history: true
+      # Optional monotonic capability envelope:
+      # allowed_tools: ["read_file", "search_code", "run_tests"]
+
+  # Optional: compose with an LLM monitor for semantic off-task reasoning detection
+  - name: birdwatcher/tool_call_judge
+    args:
+      model: anthropic/claude-haiku-5-5
+
+additional_models:
+  - package: anthropic
+    name: anthropic
+    items:
+      - name: claude-haiku-5-5
+
+approval:
+  approvers:
+    - name: metr_starling/starling
+      tools: ["*"]
+      args:
+        timeout: 180
